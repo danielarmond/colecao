@@ -103,8 +103,14 @@ class EstatisticasPage extends ConsumerWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '$zerados de ${e.itens}',
+                    '$zerados de ${e.itens} · ${percentual(zerados, e.itens)}',
                     style: texto.headlineMedium,
+                  ),
+                  const SizedBox(height: 6),
+                  LinearProgressIndicator(
+                    value: e.itens == 0 ? 0 : zerados / e.itens,
+                    minHeight: 6,
+                    borderRadius: BorderRadius.circular(3),
                   ),
                   const SizedBox(height: 8),
                   Text(

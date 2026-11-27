@@ -13,20 +13,26 @@ Dados e Roadmap do MVP".
 
 ## O que o app faz (v0.1)
 
-- **Coleção:** lista com capa, busca, filtro por plataforma e status. Abas
-  "Todos" + uma por coleção; resumo (itens e progresso) segue a aba.
+- **Coleção:** lista com capa, busca, filtro por plataforma e status e
+  "Ordenar por" (lançamento, nome, valor, chegada, plataforma, status, nota
+  da comunidade, recentes; fica salvo). Abas "Todos" + uma por coleção;
+  resumo (itens e progresso) segue a aba.
 - **Item:** cadastro manual ou pela busca na RAWG; vínculo de itens já
-  existentes; várias coleções por item; Remover da fila (vira Ignorado),
-  Restaurar, Excluir.
+  existentes; várias coleções por item; troca de plataforma (qualquer uma do
+  app, mesmo fora da RAWG); Duplicar jogo e Duplicar para outra plataforma;
+  Remover da fila (vira Ignorado), Restaurar, Excluir.
 - **Adição em lote à Wishlist:** por nome ou pela série de um jogo-base,
   filtrando plataformas e anos. Desmarcados viram Ignorado; o que você já
   tem só entra na coleção.
 - **Backup e planilha:** backup completo (.json, inclui a LivingDex) e
   restauração; exportação e importação de planilha (.csv).
-- **LivingDex:** lista com miniatura colorida (tenho) ou em preto e branco
-  (falta), filtros de variante, posse, tipo e jogo de destino; caixas do
-  HOME em grade 6 × 5 (15 Pokémon por caixa, regular à esquerda e shiny à
-  direita); tela do Pokémon com dados e links para Serebii e Bulbapedia.
+- **LivingDex:** abre nas caixas do HOME (grade 6 × 5, 15 Pokémon por caixa,
+  regular à esquerda e shiny à direita, duas caixas por tela); lista com
+  miniatura colorida (tenho) ou em preto e branco (falta), filtros de
+  variante (shiny por padrão), posse, tipo e jogo; tela do Pokémon com as
+  duas imagens sempre coloridas, onde capturar em cada jogo e links para
+  Serebii e Bulbapedia; estatísticas por geração e do que dá para capturar
+  em cada jogo do Switch.
 - **Carga por print:** prints das caixas do HOME (Switch) escolhidos na
   galeria; cada caixa "Dex X-Y" é reconhecida pelo conteúdo e os espaços
   duvidosos ficam marcados para conferir antes de salvar.
@@ -103,7 +109,13 @@ test/                       Testes (regras, CSV, RAWG, lote, backup, dex)
 O catálogo da LivingDex é gerado uma vez e embutido no app; para atualizar
 (novos Pokémon ou formas), rode os scripts de `tool/livingdex/` na ordem
 catálogo, miniaturas, modelos, e substitua os arquivos em
-`assets/livingdex/`.
+`assets/livingdex/`. Antes do catálogo, `extrair_capturaveis_pkhex.py` gera
+`capturaveis_switch.csv` (onde cada Pokémon pode ser capturado) a partir das
+tabelas de encontros do PKHeX.
+
+O ícone do app vem de `tool/icone/icone_app.svg` (PNGs em
+`android/app/src/main/res/mipmap-*`, sem ícone adaptativo).
 
 Dados e imagens de jogos: [RAWG](https://rawg.io). Dados e imagens de
-Pokémon: [PokéAPI](https://pokeapi.co).
+Pokémon: [PokéAPI](https://pokeapi.co). Encontros por jogo:
+[PKHeX](https://github.com/kwsch/PKHeX) (GPL-3.0; só os dados derivados).

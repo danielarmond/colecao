@@ -3,6 +3,14 @@ import 'package:colecao/domain/tipos.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('percentual arredonda e trata total zero', () {
+    expect(percentual(12, 40), '30%');
+    expect(percentual(1, 3), '33%');
+    expect(percentual(2, 3), '67%');
+    expect(percentual(0, 0), '0%');
+    expect(percentual(5, 5), '100%');
+  });
+
   group('normalizarTitulo', () {
     test('ignora apóstrofo curvo e reto', () {
       expect(

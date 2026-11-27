@@ -135,6 +135,15 @@ for f in forms:
     if f['is_default'] == '1':
         form_por_pokemon[f['pokemon_id']] = f['id']
 
+# Capturáveis por jogo (S = shiny possível, N = shiny travado), extraído do
+# PKHeX por extrair_capturaveis_pkhex.py. Sem o arquivo, fica vazio.
+captura = {}
+_cap = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'capturaveis_switch.csv')
+if os.path.exists(_cap):
+    with open(_cap, encoding='utf-8', newline='') as f:
+        for r in csv.DictReader(f):
+            captura[int(r['id'])] = {j: r[j] for j in ['swsh', 'bdsp', 'pla', 'sv', 'za'] if r[j]}
+
 saida = []
 for p in pokemon:
     ident, especie = p['identifier'], int(p['species_id'])
@@ -183,6 +192,7 @@ for p in pokemon:
         'dexJogos': dex_jogos,
         'lendario': lendario(especie),
         'shinyBloqueado': especie in SHINY_BLOQ or int(p['id']) in SHINY_BLOQ_IDS,
+        'captura': captura.get(int(p['id']), {}),
     })
 
 saida.sort(key=lambda x: (x['regiao'] is not None or x['alternativa'], x['dex'], x['id']))

@@ -6,6 +6,7 @@ import 'data/rawg.dart';
 import 'data/repositorio.dart';
 import 'data/repositorio_dex.dart';
 import 'domain/notas.dart';
+import 'domain/ordenacao.dart';
 import 'livingdex/catalogo.dart';
 import 'livingdex/leitor_caixa.dart';
 
@@ -41,6 +42,11 @@ final vinculosProvider = StreamProvider<Map<String, Set<String>>>(
 /// Escala da sua nota (número ou tier), guardada nas preferências.
 final escalaNotaProvider = StreamProvider<EscalaNota>(
   (ref) => ref.watch(repositorioProvider).observarEscalaNota(),
+);
+
+/// "Ordenar por" da lista da Mídia Física.
+final ordemItensProvider = StreamProvider<OrdemItens>(
+  (ref) => ref.watch(repositorioProvider).observarOrdemItens(),
 );
 
 /// Capa da aba "Todos".

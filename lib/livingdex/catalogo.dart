@@ -36,6 +36,7 @@ class PokemonDex {
     required this.shinyBloqueado,
     this.dexJogos = const {},
     this.lendario = false,
+    this.captura = const {},
   });
 
   factory PokemonDex.fromJson(Map<String, dynamic> j) => PokemonDex(
@@ -60,6 +61,11 @@ class PokemonDex {
           for (final e in ((j['dexJogos'] as Map?) ?? const {}).entries)
             if (JogoDex.deCodigo(e.key as String) != null)
               JogoDex.deCodigo(e.key as String)!: e.value as String,
+        },
+        captura: {
+          for (final e in ((j['captura'] as Map?) ?? const {}).entries)
+            if (JogoDex.deCodigo(e.key as String) != null)
+              JogoDex.deCodigo(e.key as String)!: e.value == 'S',
         },
       );
 
@@ -93,6 +99,17 @@ class PokemonDex {
 
   /// Lendário ou mítico (pela espécie).
   final bool lendario;
+
+  /// Jogos em que dá para capturar (selvagem, raid, estático, presente ou
+  /// troca no jogo; evoluir algo capturável também vale). Ovos e eventos
+  /// ficam de fora. O valor diz se o shiny é possível ali. Fonte: PKHeX.
+  final Map<JogoDex, bool> captura;
+
+  /// Jogos onde dá para conseguir esta variante sem ovo nem evento.
+  Iterable<JogoDex> capturavelEm({required bool shiny}) => [
+        for (final j in JogoDex.values)
+          if (captura.containsKey(j) && (!shiny || captura[j]!)) j,
+      ];
 
   /// Geração em que esta entrada surgiu: a da espécie, ou a da forma
   /// regional (Alola 7, Galar e Hisui 8, Paldea 9).
@@ -265,15 +282,17 @@ enum PosseDex { todos, tenho, falta }
 /// Filtros da lista da LivingDex.
 class FiltroDex {
   const FiltroDex({
-    this.shiny = false,
+    this.shiny = true,
     this.posse = PosseDex.todos,
     this.tipo,
     this.jogo,
     this.geracao,
     this.semLendarios = false,
     this.busca = '',
+    this.capturavel = false,
   });
 
+  /// Padrão: shiny (a lista e as estatísticas abrem no shiny).
   final bool shiny;
   final PosseDex posse;
   final String? tipo;
@@ -284,6 +303,10 @@ class FiltroDex {
   final bool semLendarios;
   final String busca;
 
+  /// Com [jogo]: só o que dá para capturar nele (ver
+  /// [PokemonDex.capturavelEm]), em vez de quem está na Pokédex do jogo.
+  final bool capturavel;
+
   FiltroDex copiar({
     bool? shiny,
     PosseDex? posse,
@@ -292,6 +315,7 @@ class FiltroDex {
     int? Function()? geracao,
     bool? semLendarios,
     String? busca,
+    bool? capturavel,
   }) =>
       FiltroDex(
         shiny: shiny ?? this.shiny,
@@ -301,6 +325,7 @@ class FiltroDex {
         geracao: geracao == null ? this.geracao : geracao(),
         semLendarios: semLendarios ?? this.semLendarios,
         busca: busca ?? this.busca,
+        capturavel: capturavel ?? this.capturavel,
       );
 }
 
@@ -319,7 +344,10 @@ List<PokemonDex> filtrarDex(
   return [
     for (final p in catalogo.pokemon)
       if ((f.tipo == null || p.tipos.contains(f.tipo)) &&
-          (f.jogo == null || p.jogos.contains(f.jogo)) &&
+          (f.jogo == null ||
+              (f.capturavel
+                  ? p.capturavelEm(shiny: f.shiny).contains(f.jogo)
+                  : p.jogos.contains(f.jogo))) &&
           (f.geracao == null || p.geracao == f.geracao) &&
           !(f.semLendarios && p.lendario) &&
           (busca.isEmpty ||
@@ -377,8 +405,9 @@ Map<int, ContagemDex> progressoPorGeracao(
   return m;
 }
 
-/// Quantos dos que faltam (na variante) aparecem na Pokédex de cada jogo
-/// do Switch, e quantos não aparecem em nenhum.
+/// Quantos dos que faltam (na variante) dá para capturar em cada jogo do
+/// Switch (sem ovo nem evento; no shiny, só onde ele não é travado), e
+/// quantos não dá em nenhum.
 ({
   Map<JogoDex, int> porJogo,
   int faltam,
@@ -398,8 +427,9 @@ Map<int, ContagemDex> progressoPorGeracao(
     if (shiny && shinyBloqueado(p, ajustes)) continue;
     if (tenho.contains(chaveDex(p.id, shiny: shiny))) continue;
     faltam++;
-    if (p.jogos.isEmpty) emNenhum++;
-    for (final j in p.jogos) {
+    final jogos = p.capturavelEm(shiny: shiny);
+    if (jogos.isEmpty) emNenhum++;
+    for (final j in jogos) {
       porJogo[j] = porJogo[j]! + 1;
     }
   }

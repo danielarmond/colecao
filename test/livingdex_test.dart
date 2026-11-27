@@ -56,7 +56,10 @@ void main() {
     List<PokemonDex> f(FiltroDex filtro, [Map<int, bool> aj = const {}]) =>
         filtrarDex(cat, filtro, tenho: tenho, ajustes: aj);
 
-    expect(f(const FiltroDex(posse: PosseDex.tenho)), [pika]);
+    // O padrão é o shiny; o Pikachu que tenho é o regular.
+    expect(const FiltroDex().shiny, isTrue);
+    expect(f(const FiltroDex(posse: PosseDex.tenho)), isEmpty);
+    expect(f(const FiltroDex(shiny: false, posse: PosseDex.tenho)), [pika]);
     expect(f(const FiltroDex(busca: '#25')), [pika]);
     expect(f(const FiltroDex(busca: 'pikach')), [pika]);
     expect(f(const FiltroDex(tipo: 'Electric')), contains(pika));
@@ -67,7 +70,7 @@ void main() {
 
     // Shiny indisponível fica fora do "falta" e do total.
     expect(calyrex.shinyBloqueado, isTrue);
-    expect(f(const FiltroDex(shiny: true, posse: PosseDex.falta)),
+    expect(f(const FiltroDex(posse: PosseDex.falta)),
         isNot(contains(calyrex)));
     final semAjuste =
         progressoDex(cat, shiny: true, tenho: tenho, ajustes: const {});
@@ -120,6 +123,24 @@ void main() {
     expect(r.faltam, 1086);
     expect(r.emNenhum, greaterThan(0));
     expect(r.porJogo[JogoDex.sv], greaterThan(600));
+
+    // Captura (PKHeX): ovo e evento não contam; evoluir conta.
+    expect(porNome('Riolu').captura.containsKey(JogoDex.bdsp), isFalse); // ovo
+    expect(porNome('Charizard').capturavelEm(shiny: true), contains(JogoDex.sv));
+    expect(porNome('Walking Wake').captura.containsKey(JogoDex.sv), isFalse);
+    expect(porNome('Hisuian Growlithe').capturavelEm(shiny: true),
+        [JogoDex.pla]);
+    expect(porNome('Sandy Wormadam').captura.containsKey(JogoDex.bdsp), isTrue);
+    expect(porNome('Mewtwo').capturavelEm(shiny: false), contains(JogoDex.swsh));
+    final soCaptura = filtrarDex(
+        cat,
+        const FiltroDex(
+            shiny: false, jogo: JogoDex.bdsp, capturavel: true),
+        tenho: const {},
+        ajustes: const {});
+    expect(soCaptura, isNot(contains(porNome('Riolu'))));
+    expect(soCaptura, isNot(contains(porNome('Lucario')))); // só via Riolu (ovo)
+    expect(soCaptura, contains(porNome('Mewtwo')));
 
     expect(
         filtrarDex(cat, const FiltroDex(semLendarios: true),

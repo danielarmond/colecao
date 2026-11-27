@@ -6,7 +6,7 @@ import '../../providers.dart';
 import 'livingdex_page.dart';
 
 /// Estatísticas da LivingDex: progresso por geração e, do que falta, quanto
-/// aparece na Pokédex de cada jogo do Switch. Tocar numa barra abre a lista
+/// dá para capturar em cada jogo do Switch. Tocar numa barra abre a lista
 /// filtrada.
 class EstatisticasDexPage extends ConsumerStatefulWidget {
   const EstatisticasDexPage({super.key});
@@ -17,7 +17,7 @@ class EstatisticasDexPage extends ConsumerStatefulWidget {
 }
 
 class _EstatisticasDexPageState extends ConsumerState<EstatisticasDexPage> {
-  bool _shiny = false;
+  bool _shiny = true;
   bool _semLendarios = false;
 
   @override
@@ -128,9 +128,11 @@ class _EstatisticasDexPageState extends ConsumerState<EstatisticasDexPage> {
                 children: [
                   Text('Onde encontrar o que falta', style: texto.titleMedium),
                   Text(
-                    'Dos ${jogos.faltam} que faltam, quantos aparecem na '
-                    'Pokédex de cada jogo do Switch. Um Pokémon pode estar em '
-                    'mais de um jogo.',
+                    'Dos ${jogos.faltam} que faltam, quantos dá para capturar '
+                    'em cada jogo do Switch (selvagem, raid, estático, '
+                    'presente, troca ou evoluindo). Só por ovo ou evento não '
+                    'conta${_shiny ? '; nem onde o shiny é travado' : ''}. Um '
+                    'Pokémon pode estar em mais de um jogo.',
                     style: texto.bodySmall,
                   ),
                   const SizedBox(height: 12),
@@ -148,14 +150,15 @@ class _EstatisticasDexPageState extends ConsumerState<EstatisticasDexPage> {
                           shiny: _shiny,
                           posse: PosseDex.falta,
                           jogo: j,
+                          capturavel: true,
                           semLendarios: _semLendarios,
                         ),
                       ),
                     ),
                   const SizedBox(height: 8),
                   Text(
-                    'Em nenhuma Pokédex do Switch: ${jogos.emNenhum} '
-                    '(eventos, jogos antigos ou o GO).',
+                    'Sem captura em nenhum jogo do Switch: ${jogos.emNenhum} '
+                    '(só ovo, eventos, jogos antigos ou o GO).',
                     style: texto.bodySmall,
                   ),
                 ],

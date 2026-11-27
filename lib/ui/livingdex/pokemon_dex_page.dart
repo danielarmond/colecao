@@ -41,36 +41,25 @@ class PokemonDexPage extends ConsumerWidget {
       return Expanded(
         child: Column(
           children: [
+            // Sempre colorida, mesmo sem ter: serve de guia para reconhecer
+            // o shiny. (Na lista e nas caixas, o que falta fica cinza.)
             AspectRatio(
               aspectRatio: 1,
-              child: indisponivel
-                  ? Icon(Icons.block, size: 48, color: cores.outlineVariant)
-                  : CachedNetworkImage(
-                      imageUrl: p.imagem(shiny: shiny),
-                      placeholder: (_, _) => MiniaturaDex(
-                        pokemon: p,
-                        shiny: shiny,
-                        tenho: true,
-                        tamanho: 120,
-                      ),
-                      errorWidget: (_, _, _) => MiniaturaDex(
-                        pokemon: p,
-                        shiny: shiny,
-                        tenho: true,
-                        tamanho: 120,
-                      ),
-                      imageBuilder: (_, img) => meu
-                          ? Image(image: img)
-                          : ColorFiltered(
-                              colorFilter: const ColorFilter.matrix(<double>[
-                                0.2126, 0.7152, 0.0722, 0, 0, //
-                                0.2126, 0.7152, 0.0722, 0, 0, //
-                                0.2126, 0.7152, 0.0722, 0, 0, //
-                                0, 0, 0, 0.55, 0, //
-                              ]),
-                              child: Image(image: img),
-                            ),
-                    ),
+              child: CachedNetworkImage(
+                imageUrl: p.imagem(shiny: shiny),
+                placeholder: (_, _) => MiniaturaDex(
+                  pokemon: p,
+                  shiny: shiny,
+                  tenho: true,
+                  tamanho: 120,
+                ),
+                errorWidget: (_, _, _) => MiniaturaDex(
+                  pokemon: p,
+                  shiny: shiny,
+                  tenho: true,
+                  tamanho: 120,
+                ),
+              ),
             ),
             Text(shiny ? 'Shiny' : 'Regular', style: texto.titleSmall),
             if (indisponivel)
@@ -184,25 +173,36 @@ class PokemonDexPage extends ConsumerWidget {
               ),
             ),
           const SizedBox(height: 20),
-          Text('Na Pokédex dos jogos do Switch', style: texto.titleSmall),
+          Text('Nos jogos do Switch', style: texto.titleSmall),
           const SizedBox(height: 6),
-          if (p.jogos.isEmpty)
+          if (p.jogos.isEmpty && p.captura.isEmpty)
             const Text('Em nenhum: eventos, jogos antigos ou o GO.')
           else
             for (final j in JogoDex.values)
-              if (p.jogos.contains(j))
+              if (p.jogos.contains(j) || p.captura.containsKey(j))
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 2),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       SizedBox(
                         width: 130,
                         child: Text(j.rotulo, style: texto.labelLarge),
                       ),
-                      Text(
-                        p.dexJogos[j] == null
-                            ? 'na Pokédex'
-                            : rotuloDexJogo(j, p.dexJogos[j]!),
+                      Expanded(
+                        child: Text(
+                          [
+                            if (p.jogos.contains(j))
+                              p.dexJogos[j] == null
+                                  ? 'na Pokédex'
+                                  : rotuloDexJogo(j, p.dexJogos[j]!),
+                            switch (p.captura[j]) {
+                              true => 'capturável',
+                              false => 'capturável, shiny travado',
+                              null => 'sem captura (ovo ou evento)',
+                            },
+                          ].join(' · '),
+                        ),
                       ),
                     ],
                   ),

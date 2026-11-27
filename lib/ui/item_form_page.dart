@@ -15,7 +15,8 @@ import 'dialogos.dart';
 import 'status_visual.dart';
 
 /// Cadastro manual (existente == null) ou edição de um item.
-/// Na edição, título e plataforma ficam fixos: para trocar, exclua e cadastre.
+/// Na edição, o título do jogo fica fixo (o nome de exibição muda) e a
+/// plataforma pode ser trocada: o item leva tudo junto para a nova.
 class ItemFormPage extends ConsumerStatefulWidget {
   const ItemFormPage({super.key, this.existente, this.colecaoInicial});
 
@@ -187,10 +188,32 @@ class _ItemFormPageState extends ConsumerState<ItemFormPage> {
           child: const Text('Restaurar'),
         ),
       if (e != null)
-        IconButton(
-          tooltip: 'Duplicar jogo',
+        PopupMenuButton<String>(
+          tooltip: 'Duplicar',
           icon: const Icon(Icons.copy_all_outlined),
-          onPressed: _duplicar,
+          onSelected: (op) => op == 'plataforma'
+              ? _duplicarParaPlataforma(plataformas)
+              : _duplicar(),
+          itemBuilder: (_) => const [
+            PopupMenuItem(
+              value: 'nome',
+              child: ListTile(
+                leading: Icon(Icons.copy_all_outlined),
+                title: Text('Duplicar jogo'),
+                subtitle: Text('Mesma plataforma, outro nome'),
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+            PopupMenuItem(
+              value: 'plataforma',
+              child: ListTile(
+                leading: Icon(Icons.devices_other),
+                title: Text('Duplicar para outra plataforma'),
+                subtitle: Text('Ex.: a edição de Switch 2'),
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+          ],
         ),
       if (e != null)
         IconButton(
@@ -280,21 +303,21 @@ class _ItemFormPageState extends ConsumerState<ItemFormPage> {
                   (v == null || v.trim().isEmpty) ? 'Informe o título' : null,
             ),
             const SizedBox(height: 12),
-            if (_editando)
-              InputDecorator(
-                decoration: const InputDecoration(
-                  labelText: 'Plataforma',
-                  enabled: false,
-                ),
-                child: Text(e!.plataforma.nome),
-              )
-            else
-              DropdownButtonFormField<String>(
+            // Todas as plataformas do app, mesmo as que a RAWG não lista
+            // para o jogo (ex.: Switch 2, FDS, CD-i).
+            DropdownButtonFormField<String>(
                 // Recria o campo quando a busca na RAWG pré-seleciona.
                 key: ValueKey('plataforma-$_plataformaId'),
                 initialValue: _plataformaId,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Plataforma'),
+                decoration: InputDecoration(
+                  labelText: 'Plataforma',
+                  helperText: _editando && _plataformaId != e!.plataforma.id
+                      ? 'Ao salvar, o item passa de ${e!.plataforma.nome} '
+                          'para a nova plataforma, com tudo o que tem.'
+                      : null,
+                  helperMaxLines: 2,
+                ),
                 items: [
                   for (final p in plataformas)
                     DropdownMenuItem(value: p.id, child: Text(p.nome)),
@@ -427,6 +450,13 @@ class _ItemFormPageState extends ConsumerState<ItemFormPage> {
 
     try {
       if (e != null) {
+        var atual = e;
+        if (_plataformaId != null && _plataformaId != e.plataforma.id) {
+          atual = await repo.mudarPlataforma(
+            e,
+            plataformas.firstWhere((p) => p.id == _plataformaId),
+          );
+        }
         if (rawg != null) {
           await repo.vincularRawg(
             e.jogo.id,
@@ -437,7 +467,7 @@ class _ItemFormPageState extends ConsumerState<ItemFormPage> {
           );
         }
         await repo.atualizarItem(
-          e,
+          atual,
           ano: ano,
           status: _status,
           valorCentavos: valor,
@@ -500,6 +530,65 @@ class _ItemFormPageState extends ConsumerState<ItemFormPage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('"$nome" criado com o status e as coleções deste item.'),
+      ),
+    );
+    Navigator.of(context).pop();
+  }
+
+  /// Cria o mesmo jogo em outra plataforma, com o mesmo nome de exibição,
+  /// status e coleções (valor e datas em branco).
+  Future<void> _duplicarParaPlataforma(List<Plataforma> plataformas) async {
+    final e = widget.existente!;
+    final outras = [
+      for (final p in plataformas)
+        if (p.id != e.plataforma.id) p,
+    ];
+    final escolhida = await showModalBottomSheet<Plataforma>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.6,
+        builder: (ctx, rolagem) => ListView(
+          controller: rolagem,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                'Duplicar "${e.titulo}" para…',
+                style: Theme.of(ctx).textTheme.titleMedium,
+              ),
+            ),
+            // Mais novas primeiro, como na lista.
+            for (final p in outras.reversed)
+              ListTile(
+                title: Text(p.nome),
+                trailing: Text(p.sigla),
+                onTap: () => Navigator.pop(ctx, p),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (escolhida == null || !mounted) return;
+    try {
+      await ref.read(repositorioProvider).duplicarParaPlataforma(
+            e,
+            plataforma: escolhida,
+            colecaoIds: _colecaoIds,
+          );
+    } on ItemDuplicadoException catch (erro) {
+      _avisar(erro.toString());
+      return;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '"${e.titulo}" (${escolhida.nome}) criado com o status e as '
+          'coleções deste item.',
+        ),
       ),
     );
     Navigator.of(context).pop();

@@ -17,8 +17,9 @@ import 'tipo_chip.dart';
 import 'validacao_page.dart';
 import 'pokemon_dex_page.dart';
 
-/// LivingDex: todos os Pokémon em ordem de Pokédex (lista) ou nas caixas
-/// do HOME (grade 6 × 5, regular à esquerda e shiny à direita).
+/// LivingDex: as caixas do HOME (grade 6 × 5, regular à esquerda e shiny à
+/// direita, duas caixas por tela) ou todos em lista na ordem da Pokédex.
+/// Abre nas caixas; vindo de um filtro (estatísticas), abre na lista.
 class LivingDexPage extends ConsumerStatefulWidget {
   const LivingDexPage({super.key, this.filtroInicial});
 
@@ -31,15 +32,8 @@ class LivingDexPage extends ConsumerStatefulWidget {
 
 class _LivingDexPageState extends ConsumerState<LivingDexPage> {
   late FiltroDex _filtro = widget.filtroInicial ?? const FiltroDex();
-  bool _caixas = false;
+  late bool _caixas = widget.filtroInicial == null;
   int _caixaAtual = 0;
-  var _paginas = PageController();
-
-  @override
-  void dispose() {
-    _paginas.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -88,16 +82,8 @@ class _LivingDexPageState extends ConsumerState<LivingDexPage> {
           IconButton(
             tooltip: _caixas ? 'Ver em lista' : 'Ver em caixas',
             icon: Icon(_caixas ? Icons.view_list : Icons.grid_view),
-            onPressed: () => setState(() {
-              if (!_caixas) {
-                // A grade volta na caixa em que você estava.
-                final antigo = _paginas;
-                _paginas = PageController(initialPage: _caixaAtual);
-                WidgetsBinding.instance
-                    .addPostFrameCallback((_) => antigo.dispose());
-              }
-              _caixas = !_caixas;
-            }),
+            // A grade volta na caixa em que você estava.
+            onPressed: () => setState(() => _caixas = !_caixas),
           ),
           PopupMenuButton<String>(
             onSelected: (op) async {
@@ -162,8 +148,7 @@ class _LivingDexPageState extends ConsumerState<LivingDexPage> {
                         catalogo: cat,
                         tenho: tenho,
                         ajustes: ajustes,
-                        controle: _paginas,
-                        atual: _caixaAtual,
+                        inicial: _caixaAtual,
                         onPagina: (i) => setState(() => _caixaAtual = i),
                         onAbrir: _abrir,
                       )
@@ -357,10 +342,14 @@ class _VisaoLista extends ConsumerWidget {
               ),
               const SizedBox(width: 6),
               _Escolha<JogoDex>(
-                rotulo: 'Encontrado em',
+                rotulo: filtro.capturavel && filtro.jogo != null
+                    ? 'Capturável em'
+                    : 'Encontrado em',
                 valor: filtro.jogo,
                 opcoes: [for (final j in JogoDex.values) (j, j.rotulo)],
-                onChanged: (j) => onFiltro(filtro.copiar(jogo: () => j)),
+                onChanged: (j) => onFiltro(
+                  filtro.copiar(jogo: () => j, capturavel: false),
+                ),
               ),
             ],
           ),
@@ -484,13 +473,14 @@ class _Escolha<T> extends StatelessWidget {
 
 // ---------------------------------------------------------------- caixas
 
-class _VisaoCaixas extends ConsumerWidget {
+/// Caixas em rolagem vertical, duas por tela. As setas pulam de duas em duas
+/// e o título abre a lista de caixas.
+class _VisaoCaixas extends StatefulWidget {
   const _VisaoCaixas({
     required this.catalogo,
     required this.tenho,
     required this.ajustes,
-    required this.controle,
-    required this.atual,
+    required this.inicial,
     required this.onPagina,
     required this.onAbrir,
   });
@@ -498,21 +488,61 @@ class _VisaoCaixas extends ConsumerWidget {
   final CatalogoDex catalogo;
   final Set<String> tenho;
   final Map<int, bool> ajustes;
-  final PageController controle;
-  final int atual;
+
+  /// Caixa que aparece no topo ao abrir.
+  final int inicial;
   final ValueChanged<int> onPagina;
   final ValueChanged<PokemonDex> onAbrir;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final caixas = catalogo.caixas;
-    final texto = Theme.of(context).textTheme;
+  State<_VisaoCaixas> createState() => _VisaoCaixasState();
+}
 
-    void irPara(int i) {
-      if (i < 0 || i >= caixas.length) return;
-      if (controle.hasClients) controle.jumpToPage(i);
-      onPagina(i);
+class _VisaoCaixasState extends State<_VisaoCaixas> {
+  final _rolagem = ScrollController();
+  late int _atual = widget.inicial;
+  double _altura = 0;
+  bool _posicionado = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _rolagem.addListener(_aoRolar);
+  }
+
+  @override
+  void dispose() {
+    _rolagem.dispose();
+    super.dispose();
+  }
+
+  void _aoRolar() {
+    if (_altura <= 0) return;
+    final total = widget.catalogo.caixas.length;
+    final i = (_rolagem.offset / _altura).round().clamp(0, total - 1);
+    if (i != _atual) {
+      setState(() => _atual = i);
+      widget.onPagina(i);
     }
+  }
+
+  void _irPara(int i) {
+    final total = widget.catalogo.caixas.length;
+    final alvo = i.clamp(0, total - 1);
+    if (_rolagem.hasClients && _altura > 0) {
+      final max = _rolagem.position.maxScrollExtent;
+      final destino = alvo * _altura;
+      _rolagem.jumpTo(destino > max ? max : destino);
+    }
+    setState(() => _atual = alvo);
+    widget.onPagina(alvo);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final caixas = widget.catalogo.caixas;
+    final texto = Theme.of(context).textTheme;
+    final ultima = (_atual + 1).clamp(0, caixas.length - 1);
 
     return Column(
       children: [
@@ -521,8 +551,9 @@ class _VisaoCaixas extends ConsumerWidget {
           child: Row(
             children: [
               IconButton(
-                icon: const Icon(Icons.chevron_left),
-                onPressed: atual > 0 ? () => irPara(atual - 1) : null,
+                tooltip: 'Duas caixas antes',
+                icon: const Icon(Icons.keyboard_double_arrow_up),
+                onPressed: _atual > 0 ? () => _irPara(_atual - 2) : null,
               ),
               Expanded(
                 child: TextButton(
@@ -535,38 +566,55 @@ class _VisaoCaixas extends ConsumerWidget {
                         itemBuilder: (_, i) => ListTile(
                           title: Text(caixas[i].nome),
                           trailing: Text('${i + 1}'),
-                          selected: i == atual,
+                          selected: i == _atual,
                           onTap: () => Navigator.pop(ctx, i),
                         ),
                       ),
                     );
-                    if (i != null) irPara(i);
+                    if (i != null) _irPara(i);
                   },
                   child: Text(
-                    '${caixas[atual].nome}  ·  ${atual + 1}/${caixas.length}',
+                    'Caixas ${_atual + 1}-${ultima + 1} de ${caixas.length}',
                     style: texto.titleMedium,
                   ),
                 ),
               ),
               IconButton(
-                icon: const Icon(Icons.chevron_right),
-                onPressed:
-                    atual < caixas.length - 1 ? () => irPara(atual + 1) : null,
+                tooltip: 'Duas caixas depois',
+                icon: const Icon(Icons.keyboard_double_arrow_down),
+                onPressed: _atual < caixas.length - 2
+                    ? () => _irPara(_atual + 2)
+                    : null,
               ),
             ],
           ),
         ),
         Expanded(
-          child: PageView.builder(
-            controller: controle,
-            itemCount: caixas.length,
-            onPageChanged: onPagina,
-            itemBuilder: (context, c) => _Caixa(
-              caixa: caixas[c],
-              tenho: tenho,
-              ajustes: ajustes,
-              onAbrir: onAbrir,
-            ),
+          child: LayoutBuilder(
+            builder: (context, limites) {
+              // Duas caixas por tela; no mínimo 200 px por caixa.
+              final altura = limites.maxHeight / 2 < 200
+                  ? 200.0
+                  : limites.maxHeight / 2;
+              _altura = altura;
+              if (!_posicionado) {
+                _posicionado = true;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted && widget.inicial > 0) _irPara(widget.inicial);
+                });
+              }
+              return ListView.builder(
+                controller: _rolagem,
+                itemCount: caixas.length,
+                itemExtent: altura,
+                itemBuilder: (context, c) => _Caixa(
+                  caixa: caixas[c],
+                  tenho: widget.tenho,
+                  ajustes: widget.ajustes,
+                  onAbrir: widget.onAbrir,
+                ),
+              );
+            },
           ),
         ),
       ],
@@ -574,6 +622,7 @@ class _VisaoCaixas extends ConsumerWidget {
   }
 }
 
+/// Uma caixa: nome e grade 6 × 5 com células que cabem na altura dada.
 class _Caixa extends StatelessWidget {
   const _Caixa({
     required this.caixa,
@@ -587,55 +636,90 @@ class _Caixa extends StatelessWidget {
   final Map<int, bool> ajustes;
   final ValueChanged<PokemonDex> onAbrir;
 
+  static const _espaco = 4.0;
+
   @override
   Widget build(BuildContext context) {
     final cores = Theme.of(context).colorScheme;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-      child: GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: 30,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 6,
-          mainAxisSpacing: 6,
-          crossAxisSpacing: 6,
-        ),
-        itemBuilder: (context, k) {
-          final i = k ~/ 2;
-          final shiny = k.isOdd;
-          final fundo = BoxDecoration(
-            color: shiny
-                ? cores.tertiaryContainer.withValues(alpha: 0.35)
-                : cores.surfaceContainerHighest,
-            shape: BoxShape.circle,
-          );
-          if (i >= caixa.pokemon.length) {
-            return DecoratedBox(decoration: fundo);
-          }
-          final p = caixa.pokemon[i];
-          final bloqueado = shiny && shinyBloqueado(p, ajustes);
-          return Tooltip(
-            message: '${p.nome}${shiny ? ' (shiny)' : ''}',
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: () => onAbrir(p),
-              child: DecoratedBox(
-                decoration: fundo,
-                child: Padding(
-                  padding: const EdgeInsets.all(3),
-                  child: bloqueado
-                      ? Icon(Icons.block, size: 18, color: cores.outlineVariant)
-                      : MiniaturaDex(
-                          pokemon: p,
-                          shiny: shiny,
-                          tenho: tenho.contains(chaveDex(p.id, shiny: shiny)),
-                        ),
-                ),
-              ),
+    final texto = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(caixa.nome, style: texto.labelLarge),
+          const SizedBox(height: 4),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, limites) {
+                final porLargura = (limites.maxWidth - _espaco * 5) / 6;
+                final porAltura = (limites.maxHeight - _espaco * 4) / 5;
+                final lado = porLargura < porAltura ? porLargura : porAltura;
+                return Center(
+                  child: SizedBox(
+                    width: lado * 6 + _espaco * 5,
+                    height: lado * 5 + _espaco * 4,
+                    child: Column(
+                      children: [
+                        for (var linha = 0; linha < 5; linha++) ...[
+                          if (linha > 0) const SizedBox(height: _espaco),
+                          Row(
+                            children: [
+                              for (var col = 0; col < 6; col++) ...[
+                                if (col > 0) const SizedBox(width: _espaco),
+                                SizedBox(
+                                  width: lado,
+                                  height: lado,
+                                  child: _celula(cores, linha * 6 + col),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
-          );
-        },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _celula(ColorScheme cores, int k) {
+    final i = k ~/ 2;
+    final shiny = k.isOdd;
+    final fundo = BoxDecoration(
+      color: shiny
+          ? cores.tertiaryContainer.withValues(alpha: 0.35)
+          : cores.surfaceContainerHighest,
+      shape: BoxShape.circle,
+    );
+    if (i >= caixa.pokemon.length) {
+      return DecoratedBox(decoration: fundo);
+    }
+    final p = caixa.pokemon[i];
+    final bloqueado = shiny && shinyBloqueado(p, ajustes);
+    return Tooltip(
+      message: '${p.nome}${shiny ? ' (shiny)' : ''}',
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: () => onAbrir(p),
+        child: DecoratedBox(
+          decoration: fundo,
+          child: Padding(
+            padding: const EdgeInsets.all(2),
+            child: bloqueado
+                ? Icon(Icons.block, size: 16, color: cores.outlineVariant)
+                : MiniaturaDex(
+                    pokemon: p,
+                    shiny: shiny,
+                    tenho: tenho.contains(chaveDex(p.id, shiny: shiny)),
+                  ),
+          ),
+        ),
       ),
     );
   }

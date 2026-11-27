@@ -76,6 +76,10 @@ String formatarCentavos(int centavos) {
   return '${negativo ? '-' : ''}R\$ $comMilhar,$cent';
 }
 
+/// "30%": parte do total, arredondada; "0%" quando o total é zero.
+String percentual(int parte, int total) =>
+    total == 0 ? '0%' : '${(parte * 100 / total).round()}%';
+
 /// "117,90" (para preencher o campo de edição)
 String centavosParaCampo(int? centavos) {
   if (centavos == null) return '';

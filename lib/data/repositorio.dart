@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../domain/importacao_csv.dart';
 import '../domain/notas.dart';
+import '../domain/ordenacao.dart';
 import '../domain/regras.dart';
 import '../domain/tipos.dart';
 import 'banco.dart';
@@ -302,6 +303,7 @@ class Repositorio {
                   (v) =>
                       v.jogoId.equals(jogo.id) &
                       v.plataformaId.equals(plataforma.id) &
+                      v.excluidoEm.isNull() &
                       (nome == null ? v.titulo.isNull() : v.titulo.equals(nome)),
                 )
                 ..limit(1))
@@ -528,6 +530,19 @@ class Repositorio {
         );
   }
 
+  /// "Ordenar por" da lista da Mídia Física (vale para todas as abas).
+  Stream<OrdemItens> observarOrdemItens() {
+    final q = db.select(db.preferencias)
+      ..where((p) => p.chave.equals('ordem_itens'));
+    return q.watchSingleOrNull().map((p) => OrdemItens.deTexto(p?.valor));
+  }
+
+  Future<void> definirOrdemItens(OrdemItens ordem) {
+    return db.into(db.preferencias).insertOnConflictUpdate(
+          PreferenciasCompanion.insert(chave: 'ordem_itens', valor: ordem.texto),
+        );
+  }
+
   Future<void> definirEscalaNota(EscalaNota escala) {
     return db.into(db.preferencias).insertOnConflictUpdate(
           PreferenciasCompanion.insert(chave: 'escala_nota', valor: escala.name),
@@ -585,6 +600,87 @@ class Repositorio {
         );
       }
     });
+  }
+
+  /// Troca a plataforma de um item (ex.: Legends Z-A do Switch para o
+  /// Switch 2, que a RAWG não lista). A versão do item muda de plataforma e
+  /// leva tudo junto: coleções, status, valores, datas, capa, nota e o
+  /// vínculo com a RAWG (que é do jogo). Se já houver uma versão igual na
+  /// plataforma nova só com item excluído (ou sem item), ela é desativada
+  /// para não haver duas. Com item ativo lá, lança [ItemDuplicadoException].
+  /// Devolve o item com a versão e a plataforma novas.
+  Future<ItemDetalhado> mudarPlataforma(
+    ItemDetalhado atual,
+    Plataforma nova,
+  ) {
+    if (nova.id == atual.plataforma.id) return Future.value(atual);
+    return db.transaction(() async {
+      final titulo = atual.versao.titulo;
+      final iguais = await (db.select(db.versoes)
+            ..where(
+              (v) =>
+                  v.jogoId.equals(atual.jogo.id) &
+                  v.plataformaId.equals(nova.id) &
+                  v.excluidoEm.isNull() &
+                  (titulo == null
+                      ? v.titulo.isNull()
+                      : v.titulo.equals(titulo)),
+            ))
+          .get();
+      final agora = agoraUtc();
+      for (final v in iguais) {
+        final item = await (db.select(db.itensColecao)
+              ..where((i) => i.versaoId.equals(v.id)))
+            .getSingleOrNull();
+        if (item != null && item.excluidoEm == null) {
+          throw ItemDuplicadoException(atual.titulo, nova.nome);
+        }
+      }
+      for (final v in iguais) {
+        await (db.update(db.versoes)..where((x) => x.id.equals(v.id))).write(
+          VersoesCompanion(excluidoEm: Value(agora), atualizadoEm: Value(agora)),
+        );
+      }
+      await (db.update(db.versoes)
+            ..where((v) => v.id.equals(atual.versao.id)))
+          .write(
+        VersoesCompanion(
+          plataformaId: Value(nova.id),
+          atualizadoEm: Value(agora),
+        ),
+      );
+      final versao = await (db.select(db.versoes)
+            ..where((v) => v.id.equals(atual.versao.id)))
+          .getSingle();
+      return ItemDetalhado(
+        item: atual.item,
+        versao: versao,
+        jogo: atual.jogo,
+        plataforma: nova,
+      );
+    });
+  }
+
+  /// "Duplicar para outra plataforma": o mesmo jogo, com o mesmo nome de
+  /// exibição, em outra plataforma (ex.: edição de Switch 2). Herda status e
+  /// coleções; valor e datas ficam em branco. Devolve o id do item novo.
+  Future<String> duplicarParaPlataforma(
+    ItemDetalhado original, {
+    required Plataforma plataforma,
+    required Set<String> colecaoIds,
+  }) {
+    return adicionarItem(
+      titulo: original.jogo.titulo,
+      plataforma: plataforma,
+      ano: original.versao.anoLancamento,
+      status: original.item.status,
+      colecaoIds: colecaoIds,
+      rawgId: original.jogo.rawgId,
+      capaUrl: original.jogo.capaUrl,
+      notaComunidade: original.jogo.notaComunidade,
+      votosComunidade: original.jogo.votosComunidade,
+      tituloExibicao: original.versao.titulo,
+    );
   }
 
   /// "Duplicar jogo": nova versão do mesmo jogo na mesma plataforma, com

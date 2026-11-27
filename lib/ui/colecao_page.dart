@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/banco.dart';
 import '../data/repositorio.dart';
 import '../domain/notas.dart';
+import '../domain/ordenacao.dart';
 import '../domain/regras.dart';
 import '../domain/tipos.dart';
 import '../providers.dart';
@@ -54,6 +55,7 @@ class _ColecaoPageState extends ConsumerState<ColecaoPage> {
     final colecoes = ref.watch(colecoesProvider).value ?? const <Colecao>[];
     final vinculos = ref.watch(vinculosProvider).value ?? const {};
     final capaTodos = ref.watch(capaTodosProvider).value;
+    final ordem = ref.watch(ordemItensProvider).value ?? OrdemItens.padrao;
 
     // Se a coleção aberta foi excluída, volta para "Todos".
     final aberta = colecoes.where((c) => c.id == _colecaoId).firstOrNull;
@@ -104,8 +106,20 @@ class _ColecaoPageState extends ConsumerState<ColecaoPage> {
                 ),
               ),
             );
-            final visiveis =
-                recorte.where((i) => _filtro.aceita(i.item.status)).toList();
+            final visiveis = ordenarItens(
+              recorte.where((i) => _filtro.aceita(i.item.status)).toList(),
+              ordem,
+              (i) => (
+                titulo: i.titulo,
+                ano: i.ano,
+                valorCentavos: i.item.valorCentavos,
+                dataChegada: i.item.dataChegada,
+                plataformaOrdem: i.plataforma.ordem,
+                status: i.item.status,
+                notaComunidade: i.jogo.notaComunidade,
+                criadoEm: i.item.criadoEm,
+              ),
+            );
             final usadas = {for (final i in daAba) i.plataforma.id};
 
             return Column(
@@ -122,6 +136,9 @@ class _ColecaoPageState extends ConsumerState<ColecaoPage> {
                   plataformaId: _plataformaId,
                   onPlataforma: (id) => setState(() => _plataformaId = id),
                   onBusca: (t) => setState(() => _busca = t),
+                  ordem: ordem,
+                  onOrdem: (o) =>
+                      ref.read(repositorioProvider).definirOrdemItens(o),
                 ),
                 Expanded(
                   child: visiveis.isEmpty
@@ -645,8 +662,12 @@ class _Filtros extends StatelessWidget {
     required this.plataformaId,
     required this.onPlataforma,
     required this.onBusca,
+    required this.ordem,
+    required this.onOrdem,
   });
 
+  final OrdemItens ordem;
+  final ValueChanged<OrdemItens> onOrdem;
   final FiltroStatus filtro;
   final ValueChanged<FiltroStatus> onFiltro;
   final List<Plataforma> plataformas;
@@ -696,6 +717,55 @@ class _Filtros extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             children: [
+              // Ordenar por (vale para todas as abas; fica salvo).
+              Container(
+                padding: const EdgeInsets.only(left: 10),
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.sort, size: 18),
+                    const SizedBox(width: 6),
+                    DropdownButtonHideUnderline(
+                      child: DropdownButton<CriterioOrdem>(
+                        value: ordem.criterio,
+                        isDense: true,
+                        style: Theme.of(context).textTheme.labelLarge,
+                        onChanged: (c) {
+                          if (c != null && c != ordem.criterio) {
+                            onOrdem(OrdemItens.de(c));
+                          }
+                        },
+                        selectedItemBuilder: (_) => [
+                          for (final c in CriterioOrdem.values)
+                            Center(child: Text(c.rotulo)),
+                        ],
+                        items: [
+                          for (final c in CriterioOrdem.values)
+                            DropdownMenuItem(value: c, child: Text(c.rotulo)),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: ordem.crescente ? 'Crescente' : 'Decrescente',
+                      icon: Icon(
+                        ordem.crescente
+                            ? Icons.arrow_upward
+                            : Icons.arrow_downward,
+                        size: 18,
+                      ),
+                      onPressed: () => onOrdem(ordem.invertida()),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
               for (final f in FiltroStatus.values)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
